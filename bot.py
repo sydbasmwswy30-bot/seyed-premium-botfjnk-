@@ -6456,11 +6456,37 @@ def back_menu():
 
 
 # قفل عضویت اجباری کانال
-CHANNEL_USERNAME = '@VeltraPremium'
+# برای کانال عمومی SEYED_CHANNEL_USERNAME را با @username واقعی تنظیم کنید.
+# برای کانال خصوصی، SEYED_CHANNEL_ID را با شناسه عددی -100... تنظیم کنید.
+# ربات باید در کانال عضو و Administrator باشد تا بررسی عضویت کاربران قابل اتکا باشد.
+CHANNEL_USERNAME = (os.getenv("SEYED_CHANNEL_USERNAME") or "@VeltraPremium").strip()
+CHANNEL_ID = (os.getenv("SEYED_CHANNEL_ID") or "").strip()
+CHANNEL_URL = (os.getenv("SEYED_CHANNEL_URL") or "").strip()
+
+
+def _channel_chat_target():
+    """Prefer the numeric Telegram channel ID for private channels."""
+    if CHANNEL_ID:
+        try:
+            return int(CHANNEL_ID)
+        except ValueError:
+            logger.error("SEYED_CHANNEL_ID must be a numeric Telegram chat ID (usually starts with -100)")
+            return CHANNEL_USERNAME
+    return CHANNEL_USERNAME
+
+
+def _channel_join_url():
+    if CHANNEL_URL.startswith("https://t.me/"):
+        return CHANNEL_URL
+    username = CHANNEL_USERNAME.strip().lstrip("@")
+    if username and not CHANNEL_ID:
+        return f"https://t.me/{username}"
+    return "https://t.me/"
+
 
 def membership_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📢 عضویت در کانال", url="https://t.me/VeltraPremium", style="primary")],
+        [InlineKeyboardButton("📢 عضویت در کانال", url=_channel_join_url(), style="primary")],
         [InlineKeyboardButton("🔄 بررسی عضویت", callback_data="check_membership", style="success")],
     ])
 
@@ -6492,7 +6518,7 @@ async def is_channel_member(update, context):
             return result
 
     try:
-        m = await context.bot.get_chat_member(CHANNEL_USERNAME, user_id)
+        m = await context.bot.get_chat_member(_channel_chat_target(), user_id)
         result = (
             m.status in ("creator", "administrator", "member")
             or (
@@ -6503,7 +6529,7 @@ async def is_channel_member(update, context):
         _MEMBERSHIP_CACHE[user_id] = (result, time.monotonic())
         return result
     except Exception:
-        logger.warning("Channel membership check failed for channel=%s user_id=%s; ensure bot is an administrator", CHANNEL_USERNAME, user_id, exc_info=True)
+        logger.warning("Channel membership check failed for target=%s user_id=%s. Verify channel username/ID and add this bot as a channel administrator.", _channel_chat_target(), user_id, exc_info=True)
         _MEMBERSHIP_CACHE[user_id] = (None, time.monotonic())
         return None
 
@@ -6523,7 +6549,7 @@ async def require_channel_membership(update, context):
             )
         else:
             await message.reply_text(
-                "🔒 برای استفاده از خدمات ربات، ابتدا عضو کانال شو:\nhttps://t.me/VeltraPremium\n\nپس از عضویت، «بررسی عضویت» را بزن.",
+                f"🔒 برای استفاده از خدمات ربات، ابتدا عضو کانال شو:\n{_channel_join_url()}\n\nپس از عضویت، «بررسی عضویت» را بزن.",
                 reply_markup=membership_keyboard(),
             )
     return False
@@ -8238,7 +8264,7 @@ async def _callbacks_impl(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
         elif result is False:
             await query.edit_message_text(
-                "🔒 برای استفاده از خدمات ربات، ابتدا عضو کانال شو:\nhttps://t.me/VeltraPremium\n\nپس از عضویت، «بررسی عضویت» را بزن.",
+                f"🔒 برای استفاده از خدمات ربات، ابتدا عضو کانال شو:\n{_channel_join_url()}\n\nپس از عضویت، «بررسی عضویت» را بزن.",
                 reply_markup=membership_keyboard(),
             )
         else:
